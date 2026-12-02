@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
+import { PDFJS_DOCUMENT_OPTIONS } from './pdfjsConfig';
 
 // Initialize PDF.js worker
 if (typeof window !== 'undefined') {
@@ -51,7 +52,8 @@ export async function generateThumbnail(
 ): Promise<string> {
 	const arrayBuffer = await file.arrayBuffer();
 	const loadingTask = pdfjsLib.getDocument({
-		data: arrayBuffer
+		data: arrayBuffer,
+		...PDFJS_DOCUMENT_OPTIONS
 	});
 	const pdf = await loadingTask.promise;
 	const page = await pdf.getPage(pageNumber);

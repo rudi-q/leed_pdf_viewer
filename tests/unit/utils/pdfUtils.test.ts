@@ -5,6 +5,7 @@ import {
 	isValidPDFFile,
 	PDFManager
 } from '../../../src/lib/utils/pdfUtils';
+import { PDFJS_DOCUMENT_OPTIONS } from '../../../src/lib/utils/pdfjsConfig';
 
 describe('PDFUtils', () => {
 	let pdfManager: PDFManager;
@@ -31,9 +32,7 @@ describe('PDFUtils', () => {
 			expect(result).toBe(mockPDF);
 			expect(pdfjsLib.getDocument).toHaveBeenCalledWith({
 				data: expect.any(Uint8Array),
-				cMapUrl: '/pdfjs/cmaps/',
-				cMapPacked: true,
-				isEvalSupported: false
+				...PDFJS_DOCUMENT_OPTIONS
 			});
 			});
 
