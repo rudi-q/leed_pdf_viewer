@@ -65,3 +65,6 @@ test-results/
 !URL_LOADING_FEATURE.md
 !docs/SEARCH_FEATURE.md
 !todo.md
+
+# macOS installer packages (built locally for the Mac App Store)
+*.pkg
