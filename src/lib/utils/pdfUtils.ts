@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { PageSizes, PDFDocument } from 'pdf-lib';
+import { PDFJS_DOCUMENT_OPTIONS } from './pdfjsConfig';
 
 // Dynamic import for pdf.js to avoid SSR issues
 let pdfjsLib: any = null;
@@ -187,9 +188,7 @@ export class PDFManager {
 
 			this.document = await pdfjsLib.getDocument({
 				data: uint8Array,
-				cMapUrl: '/pdfjs/cmaps/',
-				cMapPacked: true,
-				isEvalSupported: false
+				...PDFJS_DOCUMENT_OPTIONS
 			}).promise;
 
 			return this.document!;
@@ -218,9 +217,7 @@ export class PDFManager {
 
 			this.document = await pdfjsLib.getDocument({
 				data: uint8Array,
-				cMapUrl: '/pdfjs/cmaps/',
-				cMapPacked: true,
-				isEvalSupported: false
+				...PDFJS_DOCUMENT_OPTIONS
 			}).promise;
 
 			console.log('PDF loaded successfully from URL');
