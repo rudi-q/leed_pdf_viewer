@@ -47,6 +47,7 @@
 	import { TOOLBAR_HEIGHT } from '$lib/constants';
 	import { setWindowTitle } from '$lib/utils/tauriUtils';
 	import { GestureTracker, PanInertia, type Point2D } from '$lib/utils/gestureUtils';
+	import { beginMainRender, endMainRender } from '$lib/utils/renderPriority';
 	import GestureHint from './GestureHint.svelte';
 
 	// Helper function to build window title with page info
@@ -676,10 +677,14 @@
 		if (isRendering) return false;
 
 		isRendering = true;
+		// Capture the page up front: currentPage can change while we await below
+		// (e.g. the user navigates mid-render), and the finally block re-renders if so.
+		const pageToRender = $pdfState.currentPage;
+		beginMainRender();
 		try {
 			const scaleToRender = newScale !== undefined ? newScale : $pdfState.scale;
 
-			const page = await $pdfState.document.getPage($pdfState.currentPage);
+			const page = await $pdfState.document.getPage(pageToRender);
 			const viewport = page.getViewport({ scale: scaleToRender, rotation: $pdfState.rotation });
 			const outputScale = window.devicePixelRatio || 1;
 
@@ -695,7 +700,7 @@
 				context.scale(outputScale, outputScale);
 			}
 
-			await pdfManager.renderPage($pdfState.currentPage, {
+			await pdfManager.renderPage(pageToRender, {
 				scale: scaleToRender * outputScale,
 				canvas: pdfCanvas,
 				rotation: $pdfState.rotation
@@ -798,6 +803,7 @@
 			return true;
 		} finally {
 			isRendering = false;
+			endMainRender();
 			
 			// If rotation was queued during rendering, apply it now
 			if (pendingRotation !== null) {
@@ -805,6 +811,10 @@
 				pendingRotation = null;
 				pdfState.update((state) => ({ ...state, rotation: queuedRotation }));
 				panOffset = { x: 0, y: 0 };
+				await renderCurrentPage();
+			} else if ($pdfState.document && $pdfState.currentPage !== pageToRender) {
+				// Page changed while this render was in flight; that navigation's own
+				// render call was skipped by the isRendering guard, so paint it now.
 				await renderCurrentPage();
 			}
 		}

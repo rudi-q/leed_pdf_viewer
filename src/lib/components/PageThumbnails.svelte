@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { pdfState } from '../stores/drawingStore';
+	import {
+		isRenderCancelled,
+		trackBackgroundRender,
+		waitForMainRenderIdle
+	} from '../utils/renderPriority';
 
 	export let onPageSelect: (pageNumber: number) => void;
 	export let isVisible = false;
@@ -10,6 +15,10 @@
 	let isGenerating = false;
 	let generatedPages = new Set<number>();
 	let schedulingLazySetup = false;
+	// Thumbnails render one at a time, and only while the main page isn't rendering,
+	// so they never delay the page the user is looking at (see renderPriority.ts).
+	let thumbnailQueue: number[] = [];
+	let processingQueue = false;
 
 	const THUMBNAIL_WIDTH = 120;
 	const THUMBNAIL_HEIGHT = 160;
@@ -36,6 +45,7 @@
 		// Rotation changed — clear cached thumbnails and regenerate
 		thumbnails = new Map();
 		generatedPages = new Set();
+		thumbnailQueue = [];
 		if (observer) {
 			observer.disconnect();
 			observer = null;
@@ -64,7 +74,7 @@
 					if (entry.isIntersecting) {
 						const pageNumber = parseInt(entry.target.getAttribute('data-page') || '0');
 						if (pageNumber && !thumbnails.has(pageNumber)) {
-							generateThumbnail(pageNumber);
+							enqueueThumbnail(pageNumber);
 						}
 						// Stop observing this element once loaded
 						observer?.unobserve(entry.target);
@@ -85,12 +95,36 @@
 		});
 	}
 
-	async function generateThumbnail(pageNumber: number): Promise<void> {
-		if (!$pdfState.document || generatedPages.has(pageNumber)) return;
+	function enqueueThumbnail(pageNumber: number) {
+		if (thumbnails.has(pageNumber) || thumbnailQueue.includes(pageNumber)) return;
+		thumbnailQueue.push(pageNumber);
+		processThumbnailQueue();
+	}
+
+	async function processThumbnailQueue() {
+		if (processingQueue) return;
+		processingQueue = true;
+		try {
+			while (thumbnailQueue.length > 0) {
+				await waitForMainRenderIdle();
+				const pageNumber = thumbnailQueue[0];
+				const finished = await generateThumbnail(pageNumber);
+				// A cancelled render (main page took priority) stays at the front to retry.
+				if (finished && thumbnailQueue[0] === pageNumber) thumbnailQueue.shift();
+			}
+		} finally {
+			processingQueue = false;
+		}
+	}
+
+	// Returns false only if the render was cancelled to give the main page priority.
+	async function generateThumbnail(pageNumber: number): Promise<boolean> {
+		const doc = $pdfState.document;
+		if (!doc || generatedPages.has(pageNumber)) return true;
 		generatedPages.add(pageNumber);
 
 		try {
-			const page = await $pdfState.document.getPage(pageNumber);
+			const page = await doc.getPage(pageNumber);
 			const viewport = page.getViewport({ scale: 0.3, rotation: $pdfState.rotation }); // Small scale for thumbnails
 
 			// Scale to fit within thumbnail dimensions
@@ -99,7 +133,7 @@
 
 			const canvas = document.createElement('canvas');
 			const context = canvas.getContext('2d');
-			if (!context) return;
+			if (!context) return true;
 
 			canvas.width = THUMBNAIL_WIDTH;
 			canvas.height = THUMBNAIL_HEIGHT;
@@ -120,16 +154,28 @@
 				viewport: scaledViewport
 			};
 
-			await page.render({
+			const renderTask = page.render({
 				...renderContext,
 				canvas: canvas
-			}).promise;
+			});
+			const untrack = trackBackgroundRender(renderTask);
+			try {
+				await renderTask.promise;
+			} finally {
+				untrack();
+			}
+
+			// Document may have changed while rendering
+			if (doc !== $pdfState.document) return true;
 			thumbnails.set(pageNumber, canvas);
 
 			// Force reactivity update
 			thumbnails = new Map(thumbnails);
+			return true;
 		} catch (error) {
+			if (isRenderCancelled(error)) return false;
 			console.error(`Error generating thumbnail for page ${pageNumber}:`, error);
+			return true;
 		} finally {
 			generatedPages.delete(pageNumber);
 		}
@@ -145,6 +191,7 @@
 		lastDocument = $pdfState.document;
 		generatedPages.clear();
 		thumbnails = new Map();
+		thumbnailQueue = [];
 		// Reset observer when document changes
 		if (observer) {
 			observer.disconnect();
