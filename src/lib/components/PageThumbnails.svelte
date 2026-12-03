@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { pdfState } from '../stores/drawingStore';
 	import {
+		isMainRenderActive,
 		isRenderCancelled,
 		trackBackgroundRender,
 		waitForMainRenderIdle
@@ -19,6 +20,9 @@
 	// so they never delay the page the user is looking at (see renderPriority.ts).
 	let thumbnailQueue: number[] = [];
 	let processingQueue = false;
+	// Bumped whenever the queue is reset (new document or rotation) so renders
+	// started before the reset can't touch the new queue or thumbnails.
+	let queueGeneration = 0;
 
 	const THUMBNAIL_WIDTH = 120;
 	const THUMBNAIL_HEIGHT = 160;
@@ -46,6 +50,7 @@
 		thumbnails = new Map();
 		generatedPages = new Set();
 		thumbnailQueue = [];
+		queueGeneration++;
 		if (observer) {
 			observer.disconnect();
 			observer = null;
@@ -107,10 +112,14 @@
 		try {
 			while (thumbnailQueue.length > 0) {
 				await waitForMainRenderIdle();
+				const generation = queueGeneration;
 				const pageNumber = thumbnailQueue[0];
 				const finished = await generateThumbnail(pageNumber);
 				// A cancelled render (main page took priority) stays at the front to retry.
-				if (finished && thumbnailQueue[0] === pageNumber) thumbnailQueue.shift();
+				// Skip the shift if the queue was reset meanwhile: it isn't our entry.
+				if (finished && generation === queueGeneration && thumbnailQueue[0] === pageNumber) {
+					thumbnailQueue.shift();
+				}
 			}
 		} finally {
 			processingQueue = false;
@@ -120,11 +129,14 @@
 	// Returns false only if the render was cancelled to give the main page priority.
 	async function generateThumbnail(pageNumber: number): Promise<boolean> {
 		const doc = $pdfState.document;
+		const generation = queueGeneration;
 		if (!doc || generatedPages.has(pageNumber)) return true;
 		generatedPages.add(pageNumber);
 
 		try {
 			const page = await doc.getPage(pageNumber);
+			// A main render may have started while we waited; let it go first.
+			if (isMainRenderActive()) return false;
 			const viewport = page.getViewport({ scale: 0.3, rotation: $pdfState.rotation }); // Small scale for thumbnails
 
 			// Scale to fit within thumbnail dimensions
@@ -165,8 +177,8 @@
 				untrack();
 			}
 
-			// Document may have changed while rendering
-			if (doc !== $pdfState.document) return true;
+			// Document or rotation may have changed while rendering
+			if (generation !== queueGeneration) return true;
 			thumbnails.set(pageNumber, canvas);
 
 			// Force reactivity update
@@ -177,7 +189,7 @@
 			console.error(`Error generating thumbnail for page ${pageNumber}:`, error);
 			return true;
 		} finally {
-			generatedPages.delete(pageNumber);
+			if (generation === queueGeneration) generatedPages.delete(pageNumber);
 		}
 	}
 
@@ -192,6 +204,7 @@
 		generatedPages.clear();
 		thumbnails = new Map();
 		thumbnailQueue = [];
+		queueGeneration++;
 		// Reset observer when document changes
 		if (observer) {
 			observer.disconnect();
@@ -237,7 +250,7 @@
 					class:active={pageNumber === $pdfState.currentPage}
 					on:click={() => {
 						if (!thumbnail) {
-							generateThumbnail(pageNumber);
+							enqueueThumbnail(pageNumber);
 						}
 						handleThumbnailClick(pageNumber);
 					}}
@@ -245,7 +258,7 @@
 						if (e.key === 'Enter' || e.key === ' ') {
 							e.preventDefault();
 							if (!thumbnail) {
-								generateThumbnail(pageNumber);
+								enqueueThumbnail(pageNumber);
 							}
 							handleThumbnailClick(pageNumber);
 						}
