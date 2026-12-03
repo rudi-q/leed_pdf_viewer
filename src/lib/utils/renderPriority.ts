@@ -26,6 +26,11 @@ export function endMainRender(): void {
 	}
 }
 
+/** True while a main-page render is in progress. */
+export function isMainRenderActive(): boolean {
+	return activeMainRenders > 0;
+}
+
 /** Resolves once no main-page render is in progress. */
 export function waitForMainRenderIdle(): Promise<void> {
 	if (activeMainRenders === 0) return Promise.resolve();
