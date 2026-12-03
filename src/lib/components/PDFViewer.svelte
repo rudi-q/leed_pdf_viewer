@@ -811,11 +811,12 @@
 				pendingRotation = null;
 				pdfState.update((state) => ({ ...state, rotation: queuedRotation }));
 				panOffset = { x: 0, y: 0 };
-				await renderCurrentPage();
+				await renderCurrentPage(newScale);
 			} else if ($pdfState.document && $pdfState.currentPage !== pageToRender) {
 				// Page changed while this render was in flight; that navigation's own
-				// render call was skipped by the isRendering guard, so paint it now.
-				await renderCurrentPage();
+				// render call was skipped by the isRendering guard, so paint it now,
+				// keeping any zoom scale this call was asked to render at.
+				await renderCurrentPage(newScale);
 			}
 		}
 	}
