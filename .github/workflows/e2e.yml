@@ -8,7 +8,8 @@ on:
 jobs:
   e2e:
     name: End-to-End Tests
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.60 can't install its browser dependencies on Ubuntu 26.04 (ubuntu-latest)
+    runs-on: ubuntu-24.04
     env:
       PUBLIC_POSTHOG_KEY: ${{ vars.PUBLIC_POSTHOG_KEY }}
       PUBLIC_APPWRITE_ENDPOINT: ${{ vars.PUBLIC_APPWRITE_ENDPOINT }}
