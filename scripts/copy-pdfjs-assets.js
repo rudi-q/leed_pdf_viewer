@@ -14,8 +14,12 @@ if (!existsSync(src)) {
 	process.exit(0);
 }
 
+// quickjs-eval.* is pdf.js's JavaScript scripting sandbox. The app never enables
+// scripting, so it isn't shipped.
+const keep = (path) => !/quickjs-eval\.[^/\\]+$/.test(path);
+
 for (const dir of ['cmaps', 'wasm', 'iccs', 'standard_fonts']) {
-	cpSync(join(src, dir), join(dest, dir), { recursive: true });
+	cpSync(join(src, dir), join(dest, dir), { recursive: true, filter: keep });
 }
 cpSync(join(src, 'build', 'pdf.worker.mjs'), join(dest, 'pdf.worker.mjs'));
 
