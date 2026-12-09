@@ -36,6 +36,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check pdf.js assets are in sync
+        run: |
+          if [ -n "$(git status --porcelain -- static/pdfjs)" ]; then
+            git status --porcelain -- static/pdfjs
+            echo "::error::static/pdfjs is out of sync with the installed pdfjs-dist. Run 'pnpm install' and commit static/pdfjs."
+            exit 1
+          fi
+
       - name: Run type checking
         run: pnpm check
 
