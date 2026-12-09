@@ -41,6 +41,10 @@ jobs:
 
       - name: Build application
         run: pnpm build
+        env:
+          # Build-time flag: hides the cookie consent banner (it covers buttons on
+          # mobile viewports) and disables analytics in the bundle under test
+          VITE_E2E_TESTING: 'true'
 
       - name: Run Playwright tests
         run: pnpm test:e2e
