@@ -112,6 +112,8 @@
 		try {
 			while (thumbnailQueue.length > 0) {
 				await waitForMainRenderIdle();
+				// The queue may have been reset (new document or rotation) while we waited.
+				if (thumbnailQueue.length === 0) break;
 				const generation = queueGeneration;
 				const pageNumber = thumbnailQueue[0];
 				const finished = await generateThumbnail(pageNumber);
