@@ -44,6 +44,7 @@ Transform any PDF into an interactive canvas. Draw, annotate, and collaborate wi
 ## ✨ Features
 
 ### 🔍 **PDF Search & Discovery**
+- **Find in document** (Ctrl/⌘+F) with highlighted matches across every page, ignoring case and accents
 - **Web-wide PDF search** powered by Brave Search API
 - **Direct PDF opening** from search results
 - **Smart filtering** for PDF documents only

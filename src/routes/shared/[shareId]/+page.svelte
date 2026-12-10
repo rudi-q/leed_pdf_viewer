@@ -524,6 +524,7 @@
 					? handleExportCompressedPDF
 					: undefined}
 				onExportPNG={sharedPDFData?.allowDownloading !== false ? handleExportPNG : undefined}
+				onFindInDocument={() => pdfViewer?.openSearch()}
 				{showThumbnails}
 				onToggleThumbnails={handleToggleThumbnails}
 				isSharedView={true}

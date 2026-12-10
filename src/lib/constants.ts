@@ -18,6 +18,7 @@ export const AUTO_CLEANUP_INTERVAL = 30 * 60 * 1000; // 30 minutes
 export const DRAG_OVERLAY_Z_INDEX = 40;
 export const TOOLBAR_Z_INDEX = 50;
 export const TOOLBAR_HEIGHT = 100; // Height in pixels for toolbar and page info spacing
+export const FIND_BAR_TOP = 64; // px from the window top: just below the top toolbar
 
 // Animation durations (in milliseconds)
 export const TRANSITION_DURATION = 200;

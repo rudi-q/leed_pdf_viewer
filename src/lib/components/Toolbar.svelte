@@ -102,6 +102,7 @@
 	export let onExportCompressedPDF: (() => void) | undefined = undefined;
 	export let onExportPNG: (() => void) | undefined = undefined;
 	export let onSharePDF: (() => void) | undefined = undefined;
+	export let onFindInDocument: (() => void) | undefined = undefined;
 	export let onRotateLeft: (() => void | Promise<void>) | undefined = undefined;
 	export let onRotateRight: (() => void | Promise<void>) | undefined = undefined;
 
@@ -1158,6 +1159,20 @@
 										<FileText size={14} />
 										Open PDF file
 									</button>
+									{#if onFindInDocument}
+										<button
+											class="w-full text-left p-2 rounded-lg hover:bg-sage/10 transition-colors text-sm flex items-center gap-2"
+											class:opacity-50={!$pdfState.document}
+											disabled={!$pdfState.document}
+											on:click={() => {
+												onFindInDocument?.();
+												showMoreMenu = false;
+											}}
+										>
+											<Search size={14} />
+											Find in document
+										</button>
+									{/if}
 								</div>
 
 								<!-- Share and Export operations -->
