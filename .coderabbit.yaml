@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Keep the organization-level settings (review profile etc.) and only add to them.
+inheritance: true
+
+reviews:
+  profile: assertive
+  path_filters:
+    # pdf.js runtime assets copied from node_modules/pdfjs-dist by
+    # scripts/copy-pdfjs-assets.js. Not our code, and regenerated on install,
+    # so reviewing them is slow and produces findings we can't act on.
+    - "!static/pdfjs/**"
