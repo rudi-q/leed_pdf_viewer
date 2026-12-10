@@ -16,6 +16,9 @@ export default {
         // Tool colors for drawing
         pencil: '#2D3748',
         eraser: '#F7FAFC',
+        // Find-in-document highlights
+        'search-match': '#FACC15',
+        'search-active': '#F97316',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

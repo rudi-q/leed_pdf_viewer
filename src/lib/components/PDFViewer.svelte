@@ -44,7 +44,21 @@
 	import ImageOverlay from './ImageOverlay.svelte';
 	import LinkOverlay from './LinkOverlay.svelte';
 	import TextSelectionOverlay from './TextSelectionOverlay.svelte';
-	import { TOOLBAR_HEIGHT } from '$lib/constants';
+	import SearchBar from './SearchBar.svelte';
+	import SearchHighlightOverlay from './SearchHighlightOverlay.svelte';
+	import {
+		searchDocument,
+		getPageText,
+		matchRects,
+		firstMatchFromPage,
+		createCanvasMeasurer,
+		type SearchMatch,
+		type PageText,
+		type PointConverter,
+		type HighlightRect
+	} from '$lib/utils/pdfSearch';
+	import { TOOLBAR_HEIGHT, FIND_BAR_TOP } from '$lib/constants';
+	import { portal } from '$lib/utils/portal';
 	import { setWindowTitle } from '$lib/utils/tauriUtils';
 	import { GestureTracker, PanInertia, type Point2D } from '$lib/utils/gestureUtils';
 	import { beginMainRender, endMainRender } from '$lib/utils/renderPriority';
@@ -181,6 +195,27 @@
 		isInternal: boolean;
 		destPage?: number;
 	}> = [];
+
+	// Find in document (Cmd/Ctrl+F)
+	let searchBar: SearchBar;
+	let showSearch = false;
+	let searchQuery = '';
+	let searchMatches: SearchMatch[] = [];
+	let activeMatchIndex = -1;
+	let isSearching = false;
+	let pagesSearched = 0;
+	let searchGeneration = 0; // bumped to cancel an in-flight search
+	let searchDebounceId: ReturnType<typeof setTimeout> | null = null;
+	let searchedDocument: typeof $pdfState.document = null;
+	// Set when the active match changes, so it gets panned into view once drawn
+	let revealActiveMatch = false;
+	// Viewport of the page currently painted on the canvas; highlights are placed with it
+	let renderedViewport: PointConverter | null = null;
+	let renderedPage = 0;
+	// Text of the rendered page, loaded only when it has matches
+	let highlightPageText: { page: number; text: PageText } | null = null;
+	// Measures glyph widths so highlights line up with proportional fonts
+	const measureText = createCanvasMeasurer();
 
 	// Calculate overlay height to match container height minus toolbar
 	$: if (containerDiv) {
@@ -376,6 +411,9 @@
 	});
 
 	onDestroy(() => {
+		// Stop any in-flight find-in-document scan
+		cancelSearch();
+
 		// Cancel any pending pinch rAF so it doesn't fire after teardown
 		if (pinchRafId !== null) {
 			cancelAnimationFrame(pinchRafId);
@@ -741,6 +779,8 @@
 			// Update canvas display dimensions for overlays
 			canvasDisplayWidth = viewport.width;
 			canvasDisplayHeight = viewport.height;
+			renderedViewport = viewport;
+			renderedPage = pageToRender;
 
 			// Extract PDF link annotations for this page
 			try {
@@ -1693,6 +1733,167 @@
 		clearTextAnnotationSelection();
 		pdfState.update((state) => ({ ...state, currentPage: pageNumber }));
 		await renderCurrentPage();
+	}
+
+	// ---- Find in document ----
+
+	/** Open the find bar (or re-focus it if already open). */
+	export async function openSearch() {
+		if (!$pdfState.document) return;
+		showSearch = true;
+		await tick();
+		searchBar?.focus();
+	}
+
+	export function closeSearch() {
+		showSearch = false;
+		cancelSearch();
+		// Keep the query so reopening picks up where the user left off
+	}
+
+	export function findNext() {
+		if (!showSearch) return void openSearch();
+		stepMatch(1);
+	}
+
+	export function findPrevious() {
+		if (!showSearch) return void openSearch();
+		stepMatch(-1);
+	}
+
+	function cancelSearch() {
+		searchGeneration++;
+		if (searchDebounceId !== null) {
+			clearTimeout(searchDebounceId);
+			searchDebounceId = null;
+		}
+		searchMatches = [];
+		activeMatchIndex = -1;
+		isSearching = false;
+		pagesSearched = 0;
+	}
+
+	async function runSearch(query: string) {
+		const doc = $pdfState.document;
+		cancelSearch();
+		if (!doc || !query.trim()) return;
+
+		const generation = searchGeneration;
+		const startPage = $pdfState.currentPage;
+		isSearching = true;
+
+		await searchDocument(
+			doc,
+			query,
+			(pageMatches, pageNumber) => {
+				pagesSearched = pageNumber;
+				if (pageMatches.length === 0) return;
+				// Append in place (copying would be O(n²) on match-heavy documents),
+				// then reassign so Svelte picks up the change
+				for (const match of pageMatches) searchMatches.push(match);
+				searchMatches = searchMatches;
+				// Like a browser: jump to the first match at or after where the user is
+				if (activeMatchIndex === -1 && pageNumber >= startPage) {
+					goToMatch(searchMatches.length - pageMatches.length);
+				}
+			},
+			() => generation !== searchGeneration
+		);
+
+		if (generation !== searchGeneration) return;
+		isSearching = false;
+		// Only matches before the starting page: wrap around to the first one
+		if (activeMatchIndex === -1 && searchMatches.length > 0) {
+			goToMatch(firstMatchFromPage(searchMatches, startPage));
+		}
+	}
+
+	function stepMatch(direction: 1 | -1) {
+		const count = searchMatches.length;
+		if (count === 0) return;
+		const next = activeMatchIndex === -1 ? 0 : (activeMatchIndex + direction + count) % count;
+		goToMatch(next);
+	}
+
+	async function goToMatch(index: number) {
+		const match = searchMatches[index];
+		if (!match) return;
+		activeMatchIndex = index;
+		revealActiveMatch = true;
+		if (match.page !== $pdfState.currentPage) {
+			panOffset = { x: 0, y: 0 };
+			await goToPage(match.page);
+		}
+	}
+
+	/**
+	 * When zoomed in, pan just enough to bring a highlight on screen.
+	 * Mirrors the pan bounds used by scrollByDelta / panHorizontalByDelta.
+	 */
+	function panRectIntoView(rect: HighlightRect) {
+		if (!containerDiv) return;
+		const MARGIN = 48;
+		const axis = (start: number, size: number, canvasSize: number, viewSize: number, pan: number) => {
+			const overflow = canvasSize - viewSize;
+			if (overflow <= 0) return pan;
+			const center = start + size / 2 - canvasSize / 2; // offset from canvas center
+			if (Math.abs(center + pan) <= viewSize / 2 - MARGIN) return pan; // already visible
+			return Math.max(-overflow / 2, Math.min(overflow / 2, -center));
+		};
+		const x = axis(rect.left, rect.width, canvasDisplayWidth, containerDiv.clientWidth, panOffset.x);
+		const y = axis(rect.top, rect.height, canvasDisplayHeight, containerDiv.clientHeight, panOffset.y);
+		if (x !== panOffset.x || y !== panOffset.y) panOffset = { x, y };
+	}
+
+	// Re-run the search as the user types (debounced), or when it's reopened
+	$: if (showSearch) scheduleSearch(searchQuery);
+
+	function scheduleSearch(query: string) {
+		if (searchDebounceId !== null) clearTimeout(searchDebounceId);
+		searchDebounceId = setTimeout(() => {
+			searchDebounceId = null;
+			runSearch(query);
+		}, 150);
+	}
+
+	// A different PDF was opened: drop the old results and close the bar
+	$: if ($pdfState.document !== searchedDocument) {
+		searchedDocument = $pdfState.document;
+		highlightPageText = null;
+		if (showSearch) closeSearch();
+	}
+
+	$: currentPageMatches = searchMatches.filter((m) => m.page === renderedPage);
+
+	// Load the rendered page's text when it has matches to highlight
+	$: if (currentPageMatches.length > 0 && $pdfState.document && highlightPageText?.page !== renderedPage) {
+		const page = renderedPage;
+		getPageText($pdfState.document, page)
+			.then((text) => {
+				if (page === renderedPage) highlightPageText = { page, text };
+			})
+			.catch(() => {});
+	}
+
+	$: highlightText = highlightPageText?.page === renderedPage ? highlightPageText.text : null;
+	$: activeMatch = searchMatches[activeMatchIndex];
+
+	$: searchHighlightRects =
+		highlightText && renderedViewport
+			? currentPageMatches
+					.filter((m) => m !== activeMatch)
+					.flatMap((m) => matchRects(highlightText!, m, renderedViewport!, measureText))
+			: [];
+
+	$: activeHighlightRects =
+		highlightText && renderedViewport && activeMatch?.page === renderedPage
+			? matchRects(highlightText, activeMatch, renderedViewport, measureText)
+			: [];
+
+	// Once the active match is drawn, make sure it's on screen
+	$: if (revealActiveMatch && activeHighlightRects.length > 0) {
+		revealActiveMatch = false;
+		panRectIntoView(activeHighlightRects[0]);
 	}
 
 	// "Go to page" input in the page info pill. Mirrors currentPage unless the
@@ -3358,6 +3559,16 @@
 				/>
 			{/if}
 
+			<!-- Find-in-document highlights (below links so links stay clickable) -->
+			{#if $pdfState.document && canvasDisplayWidth > 0 && canvasDisplayHeight > 0}
+				<SearchHighlightOverlay
+					rects={searchHighlightRects}
+					activeRects={activeHighlightRects}
+					containerWidth={canvasDisplayWidth}
+					containerHeight={canvasDisplayHeight}
+				/>
+			{/if}
+
 			<!-- PDF Link Overlay for clickable hyperlinks -->
 			{#if $pdfState.document && canvasDisplayWidth > 0 && canvasDisplayHeight > 0 && pageLinks.length > 0}
 				<LinkOverlay
@@ -3369,6 +3580,26 @@
 			{/if}
 		</div>
 	</div>
+
+	<!-- Find bar (Cmd/Ctrl+F) -->
+	{#if showSearch && $pdfState.document}
+		<!-- Portalled + fixed to the window: the viewer can grow wider than the
+		     window when zoomed, and an ancestor transform would otherwise anchor it -->
+		<div use:portal class="pointer-events-none fixed left-3 right-3 z-30 flex justify-end" style="top: {presentationMode ? 12 : FIND_BAR_TOP}px;">
+			<SearchBar
+				bind:this={searchBar}
+				bind:query={searchQuery}
+				matchCount={searchMatches.length}
+				activeIndex={activeMatchIndex}
+				{isSearching}
+				{pagesSearched}
+				totalPages={$pdfState.totalPages}
+				onNext={() => stepMatch(1)}
+				onPrevious={() => stepMatch(-1)}
+				onClose={closeSearch}
+			/>
+		</div>
+	{/if}
 
 	<!-- Gesture hint for touch users -->
 	<GestureHint />

@@ -17,6 +17,8 @@
 			items: [
 				{ keys: ['←', '→'], description: 'Navigate pages', alternatives: true },
 				{ keys: ['Ctrl', 'G'], description: 'Go to page' },
+				{ keys: ['Ctrl', 'F'], description: 'Find in document' },
+				{ keys: ['F3', 'Shift+F3'], description: 'Next / previous match', alternatives: true },
 				{ keys: ['Home', 'End'], description: 'First / last page', alternatives: true },
 				{ keys: ['↑', '↓'], description: 'Scroll/Navigate (pan when zoomed)', alternatives: true },
 				{ keys: ['Ctrl', '+'], description: 'Zoom in' },

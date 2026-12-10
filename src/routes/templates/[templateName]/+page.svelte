@@ -666,6 +666,7 @@
 			onExportDOCX={handleExportDOCX}
 			onExportCompressedPDF={handleExportCompressedPDF}
 			onExportPNG={handleExportPNG}
+			onFindInDocument={() => pdfViewer?.openSearch()}
 			onSharePDF={handleSharePDF}
 			{showThumbnails}
 			onToggleThumbnails={handleToggleThumbnails}

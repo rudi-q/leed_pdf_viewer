@@ -16,6 +16,9 @@ export interface KeyboardShortcutsParams {
 		scrollDown: () => void;
 		rotateLeft: () => void;
 		rotateRight: () => void;
+		openSearch?: () => void;
+		findNext?: () => void;
+		findPrevious?: () => void;
 	} | null;
 	showShortcuts: boolean;
 	showThumbnails: boolean;
@@ -83,6 +86,13 @@ export function keyboardShortcuts(node: Window | HTMLElement, params: KeyboardSh
 					// Don't pull focus out from behind the open shortcuts dialog
 					if (!params.showShortcuts) params.pdfViewer?.focusPageInput();
 					break;
+				case 'f':
+				case 'F':
+					// Find in document. With no PDF open, leave it to the browser's own find.
+					if (!params.pdfViewer?.openSearch || !get(pdfState).document || params.showShortcuts) break;
+					event.preventDefault();
+					params.pdfViewer.openSearch();
+					break;
 				case 's':
 					event.preventDefault();
 					// Use setTimeout to detach the heavy export operation from the keyboard event
@@ -112,6 +122,12 @@ export function keyboardShortcuts(node: Window | HTMLElement, params: KeyboardSh
 					if (params.showShortcuts) break;
 					event.preventDefault();
 					params.pdfViewer?.goToPage(get(pdfState).totalPages);
+					break;
+				case 'F3':
+					if (!params.pdfViewer?.findNext || !get(pdfState).document) break;
+					event.preventDefault();
+					if (event.shiftKey) params.pdfViewer.findPrevious?.();
+					else params.pdfViewer.findNext();
 					break;
 				case 'ArrowUp':
 					event.preventDefault();
