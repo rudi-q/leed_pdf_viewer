@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-title",
+    "core:window:allow-set-theme",
     "updater:default",
 
     "fs:allow-read-file",
