@@ -32,6 +32,7 @@
 	import { goto } from '$app/navigation';
 	import StampPalette from './StampPalette.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+	import { openFilePicker } from '$lib/recentFiles/filePicker';
 	import {
 		ArrowLeftRight,
 		ArrowRight,
@@ -186,7 +187,7 @@
 	}
 
 	function handleFileSelect() {
-		fileInput.click();
+		void openFilePicker(fileInput);
 	}
 
 	function handleFileChange(event: Event) {

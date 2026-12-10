@@ -2471,6 +2471,8 @@ dependencies = [
  "log",
  "lopdf",
  "machine-uid",
+ "objc2",
+ "objc2-foundation",
  "reqwest 0.11.27",
  "rfd 0.15.4",
  "serde",

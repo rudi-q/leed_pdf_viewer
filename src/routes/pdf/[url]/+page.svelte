@@ -29,6 +29,7 @@
 	import { buildAnnotatedPdfExporter, getPdfBytesAndName } from '$lib/utils/exportHandlers';
 	import { MAX_FILE_SIZE } from '$lib/constants';
 	import { isTauri } from '$lib/utils/tauriUtils';
+	import { rememberRecentFile } from '$lib/recentFiles/recentFilesStore';
 	import { storeUploadedFile } from '$lib/utils/fileStorageUtils';
 	import { convertImageToPDF } from '$lib/utils/imageImport';
 	import SharePDFModal from '$lib/components/SharePDFModal.svelte';
@@ -389,6 +390,9 @@
 				debugResults += '\n❌ FAILED: File too large';
 				return false;
 			}
+
+			// Listed in Recent files (desktop); remembered now, while the app can access it
+			void rememberRecentFile(cleanPath, file);
 			debugResults += '\n✅ Step 8: Size check passed';
 
 			// Step 9: Set state

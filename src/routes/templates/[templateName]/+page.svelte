@@ -25,6 +25,7 @@
 	import { toastStore } from '$lib/stores/toastStore';
 	import { getFormattedVersion } from '$lib/utils/version';
 	import { isTauri } from '$lib/utils/tauriUtils';
+	import { rememberRecentFile } from '$lib/recentFiles/recentFilesStore';
 	import { MAX_FILE_SIZE } from '$lib/constants';
 	import { convertImageToPDF } from '$lib/utils/imageImport';
 	import HelpButton from '$lib/components/HelpButton.svelte';
@@ -285,6 +286,9 @@
 			if (file.size > MAX_FILE_SIZE) {
 				return false;
 			}
+
+			// Listed in Recent files (desktop); remembered now, while the app can access it
+			void rememberRecentFile(cleanPath, file);
 
 			currentFile = file;
 			isLoading = false;

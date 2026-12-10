@@ -16,6 +16,20 @@
 	import GlobalStyles from '$lib/components/GlobalStyles.svelte';
 	import DragOverlay from '$lib/components/DragOverlay.svelte';
 	import BrowserExtensionPromotion from '$lib/components/BrowserExtensionPromotion.svelte';
+	import RecentFiles from '$lib/components/RecentFiles.svelte';
+	import { recentFiles } from '$lib/recentFiles/recentFilesStore';
+	import {
+		FilePen,
+		FilePlus,
+		FolderOpen,
+		LayoutTemplate,
+		Link,
+		Moon,
+		Search,
+		Sun
+	} from 'lucide-svelte';
+	import { isDarkMode, toggleTheme } from '$lib/stores/themeStore';
+	import { toFileList } from '$lib/recentFiles/filePicker';
 	import CompressedPDFExport from '$lib/components/CompressedPDFExport.svelte';
 	import PngExport from '$lib/components/PngExport.svelte';
 	import DesktopDownloadCard from '$lib/components/DesktopDownloadCard.svelte';
@@ -33,6 +47,7 @@
 	import { handleSearchLinkClick } from '$lib/utils/navigationUtils';
 	import { storeUploadedFile } from '$lib/utils/fileStorageUtils';
 	import { isTauri } from '$lib/utils/tauriUtils';
+	import { rememberRecentFile } from '$lib/recentFiles/recentFilesStore';
 	import { getFormattedVersion } from '$lib/utils/version';
 	import { PDFExporter } from '$lib/utils/pdfExport';
 	import { exportCurrentPDFAsLPDF, importLPDFFile } from '$lib/utils/lpdfExport';
@@ -355,6 +370,9 @@
 				console.error('File too large:', file.size);
 				return false;
 			}
+
+			// Listed in Recent files (desktop); remembered now, while the app can access it
+			void rememberRecentFile(cleanPath, file);
 
 			// Step 9: Handle based on file type
 			if (isMarkdown || isLPDF) {
@@ -838,6 +856,25 @@
 		}
 	}
 
+	// Desktop start screen once there are recent files: a compact row of actions
+	// instead of the welcome screen (see RecentFiles)
+	$: showRecentFilesHome = isTauri && $recentFiles.length > 0;
+	// Desktop start screen: no file open, so the drawing toolbar has nothing to act on
+	$: desktopStartScreen = isTauri && showWelcome;
+	// The ways to start, the main action last (nearest the edge); the rest are
+	// quieter icon buttons
+	// Desktop start screen with Recent files: the ways to start, centered in the top bar
+	const startActions = [
+		{ label: 'Open file', icon: FolderOpen, primary: true, onClick: () => handleFileUploadClick() },
+		{ label: 'New blank', icon: FilePlus, onClick: () => handleCreateBlankPDF() },
+		{ label: 'Templates', icon: LayoutTemplate, onClick: () => (showTemplatePicker = true) },
+		{ label: 'From URL', icon: Link, onClick: () => handleViewFromLink() }
+	];
+	const toolActions = [
+		{ label: 'Modify PDF', icon: FilePen, onClick: () => goto('/modify-pdf') },
+		{ label: 'Search PDFs', icon: Search, onClick: handleSearchLinkClick }
+	];
+
 	function handleViewFromLink() {
 		showUrlInput = true;
 		urlError = '';
@@ -1052,7 +1089,7 @@
 	on:dragenter={handleDragEnter}
 	on:dragleave={handleDragLeave}
 >
-	{#if !focusMode && !presentationMode}
+	{#if !focusMode && !presentationMode && !desktopStartScreen}
 		<Toolbar
 			onFileUpload={handleFileUpload}
 			onPreviousPage={() => pdfViewer?.previousPage()}
@@ -1083,170 +1120,262 @@
 		/>
 	{/if}
 
-	<div class="w-full h-full" class:pt-12={!focusMode && !presentationMode}>
+	<div class="w-full h-full" class:pt-12={!focusMode && !presentationMode && !desktopStartScreen}>
+		<!-- The toolbar is hidden on the desktop start screen, so its theme toggle
+		     moves to the corner, or into the Recent files top bar -->
+		{#snippet themeToggle(className: string)}
+			<button
+				class="{className} flex items-center justify-center"
+				on:click={toggleTheme}
+				aria-label={$isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+				title={$isDarkMode ? 'Light mode' : 'Dark mode'}
+			>
+				{#if $isDarkMode}<Sun size={18} />{:else}<Moon size={18} />{/if}
+			</button>
+		{/snippet}
+		{#if desktopStartScreen && !showRecentFilesHome}
+			{@render themeToggle('tool-button fixed top-4 right-4 z-20 w-9 h-9')}
+		{/if}
 		{#if showWelcome}
-			<div class="h-full flex flex-col">
-				<!-- Main content, centered in remaining space -->
-				<div class="flex-1 flex items-center justify-center">
-					<div class="text-center max-w-md mx-auto px-6">
-						<div class="mb-6 animate-bounce-soft">
-							<enhanced:img
-								src="/static/./logo.png"
-								alt="LeedPDF"
-								class="w-24 h-24 mx-auto dark:hidden object-contain"
-							/>
-							<enhanced:img
-								src="/static/./logo-dark.png"
-								alt="LeedPDF"
-								class="w-24 h-24 mx-auto hidden dark:block object-contain"
-							/>
-						</div>
-
-						<h1
-							class="text-xl sm:text-2xl md:text-3xl lg:text-4xl text-charcoal dark:text-gray-100 mb-4 text-center leading-tight px-2"
-							style="font-family: 'Dancing Script', cursive; font-weight: 600;"
+			{#snippet urlForm()}
+				<div class="space-y-3 animate-slide-up">
+					<div class="flex gap-2">
+						<input
+							type="url"
+							bind:value={urlInput}
+							on:keydown|nonpassive={handleUrlKeydown}
+							placeholder="Paste PDF URL (Dropbox links supported)"
+							class="flex-1 px-4 py-3 rounded-xl border border-charcoal/20 bg-white/80 text-charcoal placeholder-slate focus:outline-none focus:ring-2 focus:ring-sage/50 focus:border-sage transition-all"
+						/>
+					</div>
+					<div class="flex gap-2 justify-center">
+						<button
+							class="primary-button px-4 sm:px-6 py-2 text-sm sm:text-base"
+							on:click={handleUrlSubmit}
 						>
-							LeedPDF - {#if isTauri}Professional{:else}Free{/if} PDF Annotation Tool
-						</h1>
-						<h2 class="text-lg text-slate dark:text-gray-300 mb-6 font-normal hidden md:block">
-							Draw, Highlight and add Notes to PDFs.<br />
-							<i>Works with mouse, touch, or stylus</i>
-						</h2>
+							Load PDF
+						</button>
+						<button
+							class="secondary-button px-4 sm:px-6 py-2 text-sm sm:text-base"
+							on:click={handleUrlCancel}
+						>
+							Cancel
+						</button>
+					</div>
+					{#if urlError}
+						<p class="text-sm text-red-600 text-center animate-fade-in">
+							{urlError}
+						</p>
+					{/if}
+				</div>
+			{/snippet}
 
-						<BrowserExtensionPromotion {focusMode} />
+			<!-- Scrolls when the content is taller than the window (a long Recent files
+			     list on a small screen); auto margins keep it centered otherwise -->
+			<div class="h-full flex flex-col overflow-y-auto">
+				<div class="flex-1 flex flex-col items-center pb-24">
+					{#if showRecentFilesHome}
+						<!-- Returning user: a top bar with the logo and actions, and the files
+						     scrolling under it -->
+						<header class="fixed inset-x-0 top-0 z-10">
+							<!-- Fades out below the bar, so files scrolling up soften away -->
+							<div
+								class="pointer-events-none absolute inset-x-0 top-0 -bottom-8 -z-10 bg-gradient-to-b from-cream from-55% dark:from-gray-900 dark:from-55%"
+								aria-hidden="true"
+							></div>
+							<!-- Logo at the far left, the ways to start centered, tools and the theme at the far right -->
+							<div class="h-16 px-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+								<div class="flex items-center gap-2 justify-self-start">
+									<enhanced:img src="/static/./favicon.png" alt="" class="w-6 h-6 object-contain" />
+									<h1
+										class="text-2xl text-charcoal dark:text-gray-100 leading-none"
+										style="font-family: 'Dancing Script', cursive; font-weight: 600;"
+									>
+										LeedPDF
+									</h1>
+								</div>
 
-						<div class="space-y-4 flex flex-col items-center">
-							<div class="flex flex-col sm:flex-row gap-4 justify-center">
-								<button
-									class="primary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
-									on:click={() =>
-										(document.querySelector('input[type="file"]') as HTMLInputElement)?.click()}
-								>
-									Choose file
-								</button>
+								<div class="flex items-center gap-2">
+									{#each startActions as action (action.label)}
+										<button
+											class="{action.primary
+												? 'primary-button'
+												: 'secondary-button'} flex items-center gap-2 text-sm h-10 whitespace-nowrap hover:!transform-none active:!transform-none"
+											on:click={action.onClick}
+										>
+											<svelte:component this={action.icon} size={16} />
+											{action.label}
+										</button>
+									{/each}
+								</div>
 
-								<button
-									class="secondary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
-									on:click={handleViewFromLink}
-								>
-									Open from URL
-								</button>
-
-								<button
-									class="secondary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
-									on:click={() => goto('/modify-pdf')}
-								>
-									Modify PDF
-								</button>
+								<!-- Labels drop to tooltips when the window is too narrow for them -->
+								<div class="flex items-center gap-1 justify-self-end">
+									<nav class="flex items-center gap-1" aria-label="PDF tools">
+										{#each toolActions as action (action.label)}
+											<button
+												class="flex items-center gap-2 px-3 text-sm whitespace-nowrap h-10 rounded-xl text-slate transition-colors hover:bg-charcoal/5 hover:text-charcoal dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100"
+												on:click={action.onClick}
+												aria-label={action.label}
+												title={action.label}
+											>
+												<svelte:component this={action.icon} size={16} />
+												<span class="hidden xl:inline">{action.label}</span>
+											</button>
+										{/each}
+									</nav>
+									{@render themeToggle(
+										'w-10 h-10 rounded-xl text-slate transition-colors hover:bg-charcoal/5 hover:text-charcoal dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-100'
+									)}
+								</div>
 							</div>
-							{#if !isTauri}
-								<div class="flex justify-center">
+						</header>
+
+						<div class="w-full max-w-5xl mx-auto px-8 pt-20">
+							{#if showUrlInput}
+								<div class="max-w-md mb-10">{@render urlForm()}</div>
+							{/if}
+							<RecentFiles onOpenFile={(file) => handleFileUpload(toFileList(file))} />
+						</div>
+					{:else}
+						<div class="text-center max-w-md mx-auto px-6 mt-auto">
+							<div class="mb-6 animate-bounce-soft">
+								<enhanced:img
+									src="/static/./logo.png"
+									alt="LeedPDF"
+									class="w-24 h-24 mx-auto dark:hidden object-contain"
+								/>
+								<enhanced:img
+									src="/static/./logo-dark.png"
+									alt="LeedPDF"
+									class="w-24 h-24 mx-auto hidden dark:block object-contain"
+								/>
+							</div>
+
+							<h1
+								class="text-xl sm:text-2xl md:text-3xl lg:text-4xl text-charcoal dark:text-gray-100 mb-4 text-center leading-tight px-2"
+								style="font-family: 'Dancing Script', cursive; font-weight: 600;"
+							>
+								LeedPDF - {#if isTauri}Professional{:else}Free{/if} PDF Annotation Tool
+							</h1>
+							<h2 class="text-lg text-slate dark:text-gray-300 mb-6 font-normal hidden md:block">
+								Draw, Highlight and add Notes to PDFs.<br />
+								<i>Works with mouse, touch, or stylus</i>
+							</h2>
+
+							<BrowserExtensionPromotion {focusMode} />
+
+							<div class="space-y-4 flex flex-col items-center">
+								<div class="flex flex-col sm:flex-row gap-4 justify-center">
+									<button
+										class="primary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
+										on:click={handleFileUploadClick}
+									>
+										Choose file
+									</button>
+
 									<button
 										class="secondary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
-										class:opacity-75={isDropboxLoading}
-										class:cursor-not-allowed={isDropboxLoading}
-										disabled={isDropboxLoading}
-										on:click={handleDropboxImport}
-										title="Import PDF from your Dropbox account"
+										on:click={handleViewFromLink}
 									>
-										{#if isDropboxLoading}
-											<div class="animate-spin w-5 h-5 mr-2 text-[#0061FF]">
-												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										Open from URL
+									</button>
+
+									<button
+										class="secondary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
+										on:click={() => goto('/modify-pdf')}
+									>
+										Modify PDF
+									</button>
+								</div>
+								{#if !isTauri}
+									<div class="flex justify-center">
+										<button
+											class="secondary-button text-base sm:text-lg px-4 sm:px-6 py-3 sm:py-4 w-48 sm:w-56 h-14 sm:h-16 flex items-center justify-center"
+											class:opacity-75={isDropboxLoading}
+											class:cursor-not-allowed={isDropboxLoading}
+											disabled={isDropboxLoading}
+											on:click={handleDropboxImport}
+											title="Import PDF from your Dropbox account"
+										>
+											{#if isDropboxLoading}
+												<div class="animate-spin w-5 h-5 mr-2 text-[#0061FF]">
+													<svg
+														class="w-5 h-5"
+														fill="none"
+														stroke="currentColor"
+														viewBox="0 0 24 24"
+													>
+														<path
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															stroke-width="2"
+															d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+														/>
+													</svg>
+												</div>
+												Opening Dropbox...
+											{:else}
+												<svg
+													class="w-5 h-5 mr-2 text-[#0061FF]"
+													fill="currentColor"
+													viewBox="0 0 24 24"
+													aria-hidden="true"
+												>
 													<path
-														stroke-linecap="round"
-														stroke-linejoin="round"
-														stroke-width="2"
-														d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+														d="M6 2L0 6l6 4 6-4-6-4zM18 2l-6 4 6 4 6-4-6-4zM0 14l6-4 6 4-6 4-6-4zM18 10l6 4-6 4-6-4 6-4zM6 16l6 4 6-4-6-4-6 4z"
 													/>
 												</svg>
-											</div>
-											Opening Dropbox...
-										{:else}
-											<svg
-												class="w-5 h-5 mr-2 text-[#0061FF]"
-												fill="currentColor"
-												viewBox="0 0 24 24"
-												aria-hidden="true"
-											>
-												<path
-													d="M6 2L0 6l6 4 6-4-6-4zM18 2l-6 4 6 4 6-4-6-4zM0 14l6-4 6 4-6 4-6-4zM18 10l6 4-6 4-6-4 6-4zM6 16l6 4 6-4-6-4-6 4z"
-												/>
-											</svg>
-											Import from Dropbox
-										{/if}
-									</button>
-								</div>
-							{/if}
+												Import from Dropbox
+											{/if}
+										</button>
+									</div>
+								{/if}
 
-							<div class="text-sm text-slate" style="margin-top: 8px; margin-bottom: -8px;">
-								<span>or</span>
+								<div class="text-sm text-slate" style="margin-top: 8px; margin-bottom: -8px;">
+									<span>or</span>
+								</div>
+
+								{#if !showUrlInput}
+									<div
+										class="flex flex-wrap sm:flex-nowrap gap-2 sm:gap-4 justify-center px-2 py-1"
+									>
+										<button
+											class="secondary-button text-sm sm:text-lg px-3 sm:px-6 py-2 sm:py-4 w-28 sm:w-52 h-10 sm:h-16 flex items-center justify-center text-center flex-shrink-0 transform-gpu"
+											on:click={handleCreateBlankPDF}
+											title="Create a blank PDF page to start drawing and taking notes"
+										>
+											Start Fresh
+										</button>
+
+										<button
+											class="secondary-button text-sm sm:text-lg px-3 sm:px-6 py-2 sm:py-4 w-28 sm:w-52 h-10 sm:h-16 flex items-center justify-center text-center flex-shrink-0 transform-gpu"
+											on:click={() => (showTemplatePicker = true)}
+										>
+											Use Templates
+										</button>
+
+										<button
+											class="secondary-button text-sm sm:text-lg px-3 sm:px-6 py-2 sm:py-4 w-28 sm:w-52 h-10 sm:h-16 flex items-center justify-center text-center flex-shrink-0 transform-gpu"
+											on:click={handleSearchLinkClick}
+											aria-label="Search PDFs"
+										>
+											Search PDFs
+										</button>
+									</div>
+								{:else}
+									{@render urlForm()}
+								{/if}
+
+								<p
+									class="text-base sm:text-lg text-slate dark:text-gray-300 font-medium hidden sm:block"
+								>
+									or drop a PDF or Markdown file anywhere
+								</p>
 							</div>
-
-							{#if !showUrlInput}
-								<div class="flex flex-wrap sm:flex-nowrap gap-2 sm:gap-4 justify-center px-2 py-1">
-									<button
-										class="secondary-button text-sm sm:text-lg px-3 sm:px-6 py-2 sm:py-4 w-28 sm:w-52 h-10 sm:h-16 flex items-center justify-center text-center flex-shrink-0 transform-gpu"
-										on:click={handleCreateBlankPDF}
-										title="Create a blank PDF page to start drawing and taking notes"
-									>
-										Start Fresh
-									</button>
-
-									<button
-										class="secondary-button text-sm sm:text-lg px-3 sm:px-6 py-2 sm:py-4 w-28 sm:w-52 h-10 sm:h-16 flex items-center justify-center text-center flex-shrink-0 transform-gpu"
-										on:click={() => (showTemplatePicker = true)}
-									>
-										Use Templates
-									</button>
-
-									<button
-										class="secondary-button text-sm sm:text-lg px-3 sm:px-6 py-2 sm:py-4 w-28 sm:w-52 h-10 sm:h-16 flex items-center justify-center text-center flex-shrink-0 transform-gpu"
-										on:click={handleSearchLinkClick}
-										aria-label="Search PDFs"
-									>
-										Search PDFs
-									</button>
-								</div>
-							{:else}
-								<div class="space-y-3 animate-slide-up">
-									<div class="flex gap-2">
-										<input
-											type="url"
-											bind:value={urlInput}
-											on:keydown|nonpassive={handleUrlKeydown}
-											placeholder="Paste PDF URL (Dropbox links supported)"
-											class="flex-1 px-4 py-3 rounded-xl border border-charcoal/20 bg-white/80 text-charcoal placeholder-slate focus:outline-none focus:ring-2 focus:ring-sage/50 focus:border-sage transition-all"
-										/>
-									</div>
-									<div class="flex gap-2 justify-center">
-										<button
-											class="primary-button px-4 sm:px-6 py-2 text-sm sm:text-base"
-											on:click={handleUrlSubmit}
-										>
-											Load PDF
-										</button>
-										<button
-											class="secondary-button px-4 sm:px-6 py-2 text-sm sm:text-base"
-											on:click={handleUrlCancel}
-										>
-											Cancel
-										</button>
-									</div>
-									{#if urlError}
-										<p class="text-sm text-red-600 text-center animate-fade-in">
-											{urlError}
-										</p>
-									{/if}
-								</div>
-							{/if}
-
-							<p
-								class="text-base sm:text-lg text-slate dark:text-gray-300 font-medium hidden sm:block"
-							>
-								or drop a PDF or Markdown file anywhere
-							</p>
 						</div>
-					</div>
+					{/if}
+					<div class="mb-auto" aria-hidden="true"></div>
 				</div>
 			</div>
 		{:else}

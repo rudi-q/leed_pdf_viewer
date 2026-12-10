@@ -34,6 +34,11 @@ font-kit = "0.14"
 lopdf = "0.37"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
+# macOS: security-scoped bookmarks for Recent files (already in the tree via tauri)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSError", "NSString", "NSArray"] }
+
 # Linux-specific: Use gtk3 instead of xdg-portal to avoid conflict
 [target.'cfg(target_os = "linux")'.dependencies]
 rfd = { version = "0.15", features = ["gtk3"] }

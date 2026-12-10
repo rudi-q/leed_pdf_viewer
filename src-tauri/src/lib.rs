@@ -5,6 +5,7 @@ use std::time::Duration;
 use tauri::{Emitter, RunEvent};
 
 mod license;
+mod recent_files;
 use license::{
     activate_license_key, check_license_smart, get_stored_license, remove_stored_license,
     store_activated_license, store_license, validate_license_key,
@@ -1256,6 +1257,9 @@ pub fn run() {
             get_system_fonts,
             frontend_ready,
             read_file_content,
+            recent_files::create_file_bookmark,
+            recent_files::resolve_recent_file,
+            recent_files::read_recent_file,
             compress_pdf,
             export_file,
             #[cfg(debug_assertions)]
@@ -1408,11 +1412,6 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
-            // Log all events for debugging (debug builds only)
-            if cfg!(debug_assertions) {
-                println!("Received event: {:?}", event);
-            }
-
             match event {
                 // Handle macOS file association events
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -1484,9 +1483,8 @@ pub fn run() {
                     println!("Exit requested with code: {:?}", code);
                 }
 
-                _ => {
-                    println!("Other event: {:?}", event);
-                }
+                // Everything else (redraws, pointer moves, ...) fires constantly
+                _ => {}
             }
         });
 }

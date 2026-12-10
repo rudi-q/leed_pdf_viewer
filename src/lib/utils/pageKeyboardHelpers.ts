@@ -3,15 +3,18 @@
  * These are stateless DOM utilities that don't depend on component state.
  */
 
+import { openFilePicker } from '$lib/recentFiles/filePicker';
+
 /**
- * Triggers the file input click to open the file picker dialog.
- * Safe for SSR - only executes in browser environment.
+ * Opens the file picker for the page's file input (the native Open dialog in
+ * the desktop app, see openFilePicker). Safe for SSR - only executes in
+ * browser environment.
  */
 export function handleFileUploadClick(): void {
 	if (typeof document === 'undefined') return;
 	const input = document.querySelector('input[type="file"]');
 	if (input instanceof HTMLInputElement) {
-		input.click();
+		void openFilePicker(input);
 	}
 }
 
