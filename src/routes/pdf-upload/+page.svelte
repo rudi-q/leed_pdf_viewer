@@ -32,6 +32,7 @@
 	import { retrieveUploadedFile } from '$lib/utils/fileStorageUtils';
 	import { MAX_FILE_SIZE } from '$lib/constants';
 	import { isTauri } from '$lib/utils/tauriUtils';
+	import { rememberRecentFile } from '$lib/recentFiles/recentFilesStore';
 	import { getFormattedVersion } from '$lib/utils/version';
 	import {
 		isValidLPDFFile,
@@ -395,6 +396,9 @@
 				console.error('File too large:', file.size);
 				return false;
 			}
+
+			// Listed in Recent files (desktop); remembered now, while the app can access it
+			void rememberRecentFile(cleanPath, file);
 
 			// Step 9: Set state
 			currentFile = file;
