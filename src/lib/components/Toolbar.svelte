@@ -274,7 +274,7 @@
 	<div class="floating-panel !py-1 !px-3">
 		<div class="flex items-center justify-between">
 			<!-- Left section: Logo, Folder, Page Navigation, Zoom Controls, Reset/Fit (Desktop) -->
-			<div class="flex items-center space-x-2">
+			<div class="flex items-center space-x-1 sm:space-x-2">
 				<!-- Logo -->
 				<Tooltip content="Go to homepage">
 					<button
@@ -869,9 +869,9 @@
 			</div>
 
 			<!-- Right section: Undo, Redo, Search, Download (Always visible) + More menu (Mobile) -->
-			<div class="flex items-center space-x-2">
+			<div class="flex items-center space-x-1 sm:space-x-2">
 				<!-- Undo, Redo, Search, Download - Always visible -->
-				<div class="flex items-center space-x-2">
+				<div class="flex items-center space-x-1 sm:space-x-2">
 					<Tooltip content={viewOnlyMode ? 'Undo disabled in view-only mode' : 'Undo (Ctrl+Z)'}>
 						<button
 							class="tool-button w-11 h-11 lg:w-8 lg:h-8 flex items-center justify-center"
@@ -906,7 +906,9 @@
 						</button>
 					</Tooltip>
 
-					<!-- Delete changes (trash icon) -->
+					<!-- Delete changes and Share: phones reach these from the More menu so the
+					     More button always fits -->
+					<div class="hidden sm:block">
 					<Tooltip
 						content={viewOnlyMode ? 'Clear disabled in view-only mode' : 'Delete all changes'}
 					>
@@ -922,9 +924,11 @@
 							<Trash2 size={16} class="lg:w-3.5 lg:h-3.5" />
 						</button>
 					</Tooltip>
+					</div>
 
 					<!-- Share Button (if not in shared view) -->
 					{#if onSharePDF && !isSharedView}
+						<div class="hidden sm:block">
 						<Tooltip content="Share PDF with link">
 							<button
 								class="tool-button w-11 h-11 lg:w-8 lg:h-8 flex items-center justify-center text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20"
@@ -936,6 +940,7 @@
 								<Share size={16} class="lg:w-3.5 lg:h-3.5" />
 							</button>
 						</Tooltip>
+						</div>
 					{/if}
 
 					<!-- Export Menu -->
@@ -1130,8 +1135,9 @@
 
 					{#if showMoreMenu}
 						<div class="absolute top-full mt-2 right-0 z-50 min-w-[200px]">
+							<!-- Capped above the bottom toolbar so long menus scroll instead of running off-screen -->
 							<div
-								class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 p-3"
+								class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 p-3 max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain"
 							>
 								<!-- Current tool info -->
 								<div class="mb-3 p-2 bg-sage/10 rounded-lg">
@@ -1311,6 +1317,8 @@
 								<div class="space-y-1 mb-3">
 									<button
 										class="w-full text-left p-2 rounded-lg hover:bg-sage/10 transition-colors text-sm flex items-center gap-2"
+										class:opacity-50={!$pdfState.document || viewOnlyMode}
+										disabled={!$pdfState.document || viewOnlyMode}
 										on:click={() => {
 											handleClear();
 											showMoreMenu = false;
